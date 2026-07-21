@@ -1,0 +1,13 @@
+# .dockerignore — files Docker SKIPS when copying the build context.
+# This prevents sending 200+ MB of node_modules to the Docker daemon.
+# Similar to .gitignore but for Docker builds.
+
+node_modules
+build
+.git
+.gitignore
+*.md
+.env
+.env.local
+.env.development
+.env.test

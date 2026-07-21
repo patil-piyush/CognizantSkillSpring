@@ -1,0 +1,92 @@
+# ============================================================
+# Week 7 — Docker Compose: Full-Stack Orchestration
+# ============================================================
+#
+# Docker Compose lets you define and run MULTIPLE containers
+# as a single application with one command: docker compose up
+#
+# This compose file orchestrates three services:
+#   frontend  — React app served by nginx        (port 3000)
+#   backend   — Spring Boot REST API             (port 8080)
+#   db        — MySQL 8 database                 (port 3306)
+#
+# USAGE:
+#   Start all:   docker compose up --build
+#   Stop all:    docker compose down
+#   Stop + wipe: docker compose down -v      (also removes volumes)
+# ============================================================
+
+version: '3.9'
+
+services:
+
+  # ── Frontend: React App ──────────────────────────────────
+  frontend:
+    build:
+      context: ./docker-demo    # folder containing Dockerfile
+      dockerfile: Dockerfile
+    container_name: react-frontend
+    ports:
+      - "3000:80"               # host:container — visit http://localhost:3000
+    depends_on:
+      - backend                 # ensures backend starts before frontend
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # ── Backend: Spring Boot API ──────────────────────────────
+  # (Replace the image tag with your own built image after running:
+  #  docker build -t spring-backend ./spring-learn)
+  backend:
+    image: openjdk:17-jdk-slim  # placeholder — swap with your Spring Boot image
+    container_name: spring-backend
+    working_dir: /app
+    # Runs the Spring Boot fat jar (built with mvn package)
+    # command: java -jar spring-learn.jar
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://db:3306/ormlearn
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=rootpassword
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    depends_on:
+      db:
+        condition: service_healthy   # wait for MySQL to be ready
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # ── Database: MySQL 8 ─────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: mysql-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: ormlearn          # auto-created on first start
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql       # named volume: data persists across restarts
+    healthcheck:
+      # Docker waits for this command to succeed before marking db as healthy
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+    restart: unless-stopped
+
+# ── Named Volumes ─────────────────────────────────────────────
+volumes:
+  mysql-data:
+    # Docker manages this volume — survives "docker compose down"
+    # Deleted only with "docker compose down -v"
+
+# ── Networks ──────────────────────────────────────────────────
+networks:
+  app-network:
+    driver: bridge
+    # All services on this network can reach each other by service name.
+    # e.g. backend can connect to "db:3306" without knowing the IP.
